@@ -152,16 +152,32 @@ public final class MicStreamer {
                                      &id, UInt32(MemoryLayout<UInt32>.size))
         }
         let fmt = input.outputFormat(forBus: 0)
+        guard fmt.channelCount > 0, fmt.sampleRate > 0 else {
+            throw NSError(domain: "FreefallAudio", code: -1,
+                          userInfo: [NSLocalizedDescriptionKey: "no microphone input available"])
+        }
         converter = PCMConverter(from: fmt)
+        // A previous start can fail after tapping (engine.start() error) and
+        // leave the tap installed. Installing a second one raises an NSException
+        // from AVAudioEngine (nullptr == Tap()) that Swift cannot catch, so clear
+        // any old tap and remove ours again when start() throws.
+        input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in self?.handle(buf) }
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            throw error
+        }
         running = true
     }
 
     public func stop() {
+        if running || engine.isRunning {
+            engine.inputNode.removeTap(onBus: 0)
+            if engine.isRunning { engine.stop() }
+        }
         guard running else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
         running = false
         if let tail = chunker.flush() { onChunk?(tail) }
     }
