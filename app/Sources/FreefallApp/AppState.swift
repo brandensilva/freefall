@@ -835,11 +835,12 @@ final class AppState: ObservableObject {
     func setLive(_ on: Bool) {
         if on == live { return }
         if !on { wantsLive = false; endLive(notify: true); return }
-        // Live streams the mic to its model: refused while the voice stays on
-        // this Mac (the brain refuses it too), before asking for any consent.
-        if voiceLocal || voiceStaysLocal {
+        // Live streams the mic to its model: a cloud model is refused while the
+        // voice stays on this Mac (the brain refuses it too). A Live model on
+        // this Mac (oMLX) is allowed.
+        if (voiceLocal || voiceStaysLocal) && !LiveProviders.isLocal(LiveProviders.forApp(liveProvider)) {
             wantsLive = false
-            overlay.model.showError("Voice stays on this Mac: Live is off")
+            overlay.model.showError("Voice stays on this Mac: pick a Live model on this Mac, or use push to talk")
             return
         }
         // The Live model's company must be in what the user accepted; if it

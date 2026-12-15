@@ -23,6 +23,9 @@ import Testing
         #expect(BrainLaunch.brainKeyAccounts(provider: "Anthropic", liveProvider: "openai-realtime:gpt-realtime")
             == ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"])
         #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-live:x") == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
+        // A local Live model, oMLX, gets its key handed to the brain.
+        #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "omlx:Qwen3-Omni-30B-A3B-Instruct-4bit")
+            == ["OMLX_API_KEY", "OPENAI_API_KEY"])
         #expect(!BrainLaunch.brainKeyAccounts(provider: "OpenAI", liveProvider: "openai:x").contains("OPENROUTER_API_KEY"))
         // Local voice through oMLX needs its key handed to the brain too.
         #expect(BrainLaunch.brainKeyAccounts(provider: "OpenAI", liveProvider: "openai:x", voiceEngine: .omlx)

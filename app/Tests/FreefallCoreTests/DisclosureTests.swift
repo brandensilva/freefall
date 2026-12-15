@@ -30,6 +30,9 @@ import Testing
         // OpenAI stays named with its key saved even with local voice: the safety check uses it.
         #expect(Disclosure.recipients(provider: "Anthropic", liveProvider: nil, openAIKey: true, voiceLocal: true)
             == ["Anthropic", "OpenAI"])
+        // A Live model on this Mac (oMLX) is local: no company is named for it.
+        #expect(Disclosure.recipients(provider: "OpenAI", model: "gpt-6-luna", liveProvider: "omlx:Qwen3-Omni-30B-A3B-Instruct-4bit", openAIKey: false)
+            == ["OpenAI"])
         // The ChatGPT plan and a remote Ollama are still named (#53).
         #expect(Disclosure.recipients(provider: "OpenAI", model: "gpt-6-luna", liveProvider: nil, openAIKey: false, voiceLocal: true)
             == ["OpenAI"])

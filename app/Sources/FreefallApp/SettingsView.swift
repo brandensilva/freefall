@@ -343,6 +343,19 @@ struct SettingsView: View {
 
     @State var microphoneList: [AudioInputDevice] = []
 
+    /// Live models offered in Settings > Voice; the stored spec always stays an option.
+    static let liveChoices: [(spec: String, name: String)] = [
+        ("gemini-live:gemini-4-live", "Gemini Live (Google)"),
+        ("openai-realtime:gpt-realtime-2.1", "OpenAI Realtime (OpenAI)"),
+        ("omlx:Qwen3-Omni-30B-A3B-Instruct-4bit", "oMLX Qwen3-Omni (this Mac)"),
+    ]
+
+    var liveChoices: [(spec: String, name: String)] {
+        var out = Self.liveChoices
+        if !out.contains(where: { $0.spec == state.liveProvider }) { out.append((state.liveProvider, state.liveProvider)) }
+        return out
+    }
+
     /// oMLX planner models (vlm) plus the current name, so the picker never loses the selection.
     var modelChoices: [String] {
         Array(Set(state.omlxPlannerModels + [state.model])).filter { !$0.isEmpty }.sorted()
@@ -372,7 +385,7 @@ struct SettingsView: View {
                 Toggle(isOn: Binding(get: { state.voiceLocal }, set: { on in state.setVoiceLocal(on) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Voice stays on this Mac")
-                        Text("Your speech is turned into text by a speech-to-text server on this Mac, never sent to a cloud service. The text of your request still goes to the model you picked. Live mode stays off while this is on, because it streams your voice to its model.")
+                        Text("Your speech is turned into text by a speech-to-text server on this Mac, never sent to a cloud service. The text of your request still goes to the model you picked. Live mode stays off while this is on unless the Live model is also on this Mac (oMLX).")
                             .font(T.callout).foregroundStyle(P.ink2)
                     }
                 }
@@ -406,6 +419,17 @@ struct SettingsView: View {
                     ForEach(BrainLaunch.Voice.languages, id: \.code) { Text($0.name).tag($0.code) }
                 }
                 Text("The language you speak. It goes to speech to text and tells the model how to read your request. Applies to the brain Freefall starts.")
+                    .font(T.callout).foregroundStyle(P.ink2)
+            }
+            Section(header: FormHeader("Live mode")) {
+                Picker("Live model", selection: Binding(get: { state.liveProvider }, set: { spec in
+                    state.liveProvider = LiveProviders.forApp(spec)
+                })) {
+                    ForEach(liveChoices, id: \.spec) { Text($0.name).tag($0.spec) }
+                }
+                Text(LiveProviders.isLocal(state.liveProvider)
+                    ? "Live keeps one realtime model connected to your voice and screen. The chosen model runs on this Mac (oMLX), so nothing leaves it and Live works even with Voice stays on this Mac. Takes effect next time Live is turned on."
+                    : "Live streams your voice and your screen to this model while it is on; a cloud model is refused while Voice stays on this Mac. Takes effect next time Live is turned on.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
             Section(header: FormHeader("Word fixes")) {

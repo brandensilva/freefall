@@ -20,7 +20,6 @@ from ..audio.utterance import clean_transcript, fix_transcript, heard_speech, is
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
-from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
@@ -867,15 +866,17 @@ class Session:
 
     # ------------------------------------------------------------- live mode
     async def live_start(self, provider=None):
-        from ..live import LiveAgent, ProviderGrounder, Resolver, make_backend
+        from ..live import LiveAgent, ProviderGrounder, Resolver, live_is_local, make_backend, provider_is_local
 
         if self.live is not None or self.guard_tripped():
             return
         cfg = self.cfg
         spec = provider or cfg.live_provider
-        if voice_stays_local(cfg) and split_spec(spec)[0] != "fake":
+        local_live = live_is_local(spec, cfg)
+        if voice_stays_local(cfg) and not local_live:
             # Live streams the microphone to its model; "voice stays on this
-            # Mac" (stt = whisper-local) rules that out, so refuse in code.
+            # Mac" rules out a model elsewhere, so refuse in code. A Live model
+            # on this Mac (oMLX on loopback) is allowed.
             await self.emit(
                 "live.state",
                 on=False,
@@ -883,9 +884,10 @@ class Session:
                 error="Voice stays on this Mac is on: Live mode would stream your voice to its model",
             )
             raise ValueError("live mode is off while voice stays on this Mac")
-        backend = make_backend(provider or cfg.live_provider, cfg, silence_ms=cfg.live_silence_ms)
+        backend = make_backend(spec, cfg, silence_ms=cfg.live_silence_ms)
         grounder = None
-        if cfg.grounder:
+        # A local live session never sends the screen to a cloud grounder.
+        if cfg.grounder and not (local_live and not provider_is_local(cfg.grounder, cfg)):
             try:
                 grounder = ProviderGrounder(cfg.grounder, cfg)
             except Exception:

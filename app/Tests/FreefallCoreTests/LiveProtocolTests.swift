@@ -40,6 +40,10 @@ import Testing
         #expect(LiveProviders.forApp(nil) == LiveProviders.appDefault)
         #expect(LiveProviders.forApp("openai-realtime:gpt-realtime-2.1") == "openai-realtime:gpt-realtime-2.1")
         #expect(LiveProviders.forApp("gemini-live:gemini-4-live") == "gemini-live:gemini-4-live")
+        // A Live model on this Mac (oMLX) is allowed and counts as local.
+        #expect(LiveProviders.forApp("omlx:Qwen3-Omni-30B-A3B-Instruct-4bit") == "omlx:Qwen3-Omni-30B-A3B-Instruct-4bit")
+        #expect(LiveProviders.isLocal("omlx:Qwen3-Omni-30B-A3B-Instruct-4bit"))
+        #expect(!LiveProviders.isLocal("gemini-live:gemini-4-live") && !LiveProviders.isLocal("openai-realtime:gpt-realtime-2.1"))
     }
 
     @Test func sessionCreateAdvertisesLiveCapabilities() throws {
