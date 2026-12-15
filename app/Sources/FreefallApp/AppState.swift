@@ -216,6 +216,24 @@ final class AppState: ObservableObject {
     var transcribeEngineValue: BrainLaunch.Voice.Engine {
         BrainLaunch.Voice.Engine(rawValue: transcribeEngine) ?? .whisper
     }
+    /// Word fixes for speech transcripts (Settings > Voice > Word fixes): "passio" -> "Paseo";
+    /// an empty replacement drops the word. Saved as JSON and passed to the brain as arguments.
+    @Published var transcriptFixes: [TranscriptFix] {
+        didSet {
+            defaults.set(BrainLaunch.encodeTranscriptFixes(transcriptFixes), forKey: "transcriptFixes")
+            scheduleFixesRestart()
+        }
+    }
+
+    private var fixesRestart: DispatchWorkItem?
+
+    /// Restart the app-started brain shortly after the last edit (not per keystroke).
+    private func scheduleFixesRestart() {
+        fixesRestart?.cancel()
+        let item = DispatchWorkItem { [weak self] in self?.brainSettingsChanged() }
+        fixesRestart = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: item)
+    }
     /// How much pointer motion counts as "you took control" in Drive and Dry-run.
     @Published var pointerTolerance: PointerTolerance {
         didSet {
@@ -369,6 +387,7 @@ final class AppState: ObservableObject {
         voiceLocal = d.bool(forKey: "voiceLocal")
         voiceLanguage = d.string(forKey: "voiceLanguage") ?? ""
         transcribeEngine = d.string(forKey: "transcribeEngine") ?? BrainLaunch.Voice.Engine.whisper.rawValue
+        transcriptFixes = BrainLaunch.decodeTranscriptFixes(d.data(forKey: "transcriptFixes"))
         // Answers are written on screen; speaking them is opt-in (off until turned on).
         voiceOn = d.object(forKey: "voiceOn") as? Bool ?? false
         voiceEngine = SpeechSettings.Engine(rawValue: d.string(forKey: "voiceEngine") ?? "") ?? .system  // cloud is opt-in
@@ -406,6 +425,7 @@ final class AppState: ObservableObject {
     /// Voice flags for the brain we start (a brain someone else runs keeps its own).
     var brainArguments: [String] {
         BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, engine: transcribeEngineValue).serveArguments
+            + BrainLaunch.transcriptFixArguments(transcriptFixes)
     }
 
     /// What the connected brain says about its speech-to-text

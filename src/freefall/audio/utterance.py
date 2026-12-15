@@ -5,6 +5,9 @@
                             a single loud enough moment
   clean_transcript(text)    drops the non-speech tags speech-to-text writes for
                             noise ("[BLANK_AUDIO]", "(coughing)", "[gunshot]", "♪")
+  fix_transcript(text, fixes) user word fixes: case-insensitive whole-word or
+                            phrase replacements ("passio" -> "Paseo"); an empty
+                            replacement drops the words (a filler such as "um")
   is_stop(text)             True when the whole utterance is a stop word
                             ("stop", "arrête", "توقف" ...): the session stops
                             the running task instead of starting a new one
@@ -41,6 +44,36 @@ def clean_transcript(text: str) -> str:
     if not any(unicodedata.category(ch)[0] in "LN" for ch in words):
         return ""
     return " ".join(words.split())
+
+
+def fix_transcript(text: str, fixes: dict[str, str] | None) -> str:
+    """User word fixes: whole-word or whole-phrase, case-insensitive, one pass.
+
+    The longest phrase is tried first ("pass e o" before "e o"); whitespace
+    inside a phrase matches any run of spaces. An empty replacement drops the
+    words, and leftover double spaces are collapsed. Replacement output is
+    never fed back into another fix.
+    """
+    if not text:
+        return ""
+    if not fixes:
+        return text
+    sources: list[str] = []
+    patterns: list[str] = []
+    for source in sorted(fixes, key=lambda s: (-len(s.split()), -len(s))):
+        words = source.split()
+        if not words:
+            continue
+        sources.append(source)
+        patterns.append(r"(?<!\w)" + r"\s+".join(re.escape(w) for w in words) + r"(?!\w)")
+    if not patterns:
+        return text
+    # One named group per phrase, so the replacement is picked by which phrase
+    # matched (not by a lookup that would merge keys differing only in case).
+    regex = re.compile("|".join(f"(?P<f{i}>{pattern})" for i, pattern in enumerate(patterns)), re.IGNORECASE)
+    targets = [fixes[source] for source in sources]
+    out = regex.sub(lambda m: targets[int(m.lastgroup[1:])], text)
+    return " ".join(out.split())
 
 
 def _norm(text: str) -> str:

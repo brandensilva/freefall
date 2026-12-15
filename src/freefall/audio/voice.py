@@ -19,7 +19,7 @@ from typing import AsyncIterator, Awaitable, Callable
 from ..decide import base as dq
 from ..decide.base import Decider
 from .stt import STT
-from .utterance import clean_transcript
+from .utterance import clean_transcript, fix_transcript
 from .vad import EnergyVAD
 
 INTENT_COMPLETE = dq.Question(
@@ -74,6 +74,7 @@ class VoicePipeline:
     partial_every_s: float = 1.0
     act_threshold: float = 0.7
     min_words_for_intent: int = 4
+    fixes: dict[str, str] = field(default_factory=dict)  # user word fixes (utterance.fix_transcript)
     events: list[VoiceEvent] = field(default_factory=list)
     # Reasons of the final transcriptions that failed (stt_failure_reason).
     stt_failures: list[str] = field(default_factory=list)
@@ -116,7 +117,7 @@ class VoicePipeline:
             nonlocal pending_fired
             t0 = time.perf_counter()
             try:
-                text = clean_transcript(await self.stt.transcribe(pcm, rate))
+                text = fix_transcript(clean_transcript(await self.stt.transcribe(pcm, rate)), self.fixes)
             except Exception:
                 return
             stt_ms = (time.perf_counter() - t0) * 1000
@@ -176,7 +177,7 @@ class VoicePipeline:
     async def _final(self, pcm: bytes, rate: int, start: float) -> None:
         t0 = time.perf_counter()
         try:
-            text = clean_transcript(await self.stt.transcribe(pcm, rate))
+            text = fix_transcript(clean_transcript(await self.stt.transcribe(pcm, rate)), self.fixes)
         except Exception as exc:
             reason = stt_failure_reason(exc)
             self.stt_failures.append(reason)

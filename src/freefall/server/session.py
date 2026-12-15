@@ -16,7 +16,7 @@ from PIL import Image
 from .. import draw, instant
 from ..apps import resolve_focus
 from ..audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
-from ..audio.utterance import clean_transcript, heard_speech, is_stop
+from ..audio.utterance import clean_transcript, fix_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
 from ..commands import PIXELS
@@ -399,7 +399,7 @@ class Session:
             text = await make_stt(self.cfg.stt, self.cfg).transcribe(pcm, 24000) if heard_speech(pcm, 24000) else ""
             # Speech-to-text writes noise as tags ("[BLANK_AUDIO]", "(coughing)"):
             # those are not a request, so nothing is planned for them.
-            text = clean_transcript(text)
+            text = fix_transcript(clean_transcript(text), self.cfg.transcript_fixes)
             if not text:
                 await self.emit("error", code="audio", message="No speech heard")
                 return

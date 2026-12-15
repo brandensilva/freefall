@@ -54,8 +54,21 @@ def _config_from_args(args) -> Config:
         raise SystemExit(str(exc)) from None
     if getattr(args, "exclude_app", None):
         cfg.exclude_bundle_ids = list(cfg.exclude_bundle_ids) + list(args.exclude_app)
+    cfg.transcript_fixes.update(_parse_transcript_fixes(getattr(args, "transcript_fix", None)))
     _apply_key_envs(cfg, getattr(args, "key_env", None))
     return cfg
+
+
+def _parse_transcript_fixes(pairs: list[str] | None) -> dict[str, str]:
+    """--transcript-fix FROM=TO (TO may be empty: drop the words); repeatable."""
+    out: dict[str, str] = {}
+    for pair in pairs or []:
+        source, sep, target = pair.partition("=")
+        source = " ".join(source.split())
+        if not sep or not source or len(source) > 120 or len(target) > 200 or "\n" in pair:
+            raise SystemExit(f"--transcript-fix expects FROM=TO (TO may be empty), got {pair!r}")
+        out[source] = target
+    return out
 
 
 def _key_vendor(spec: str) -> str | None:
@@ -1074,6 +1087,10 @@ def cmd_models(args) -> int:
 
 
 # ------------------------------------------------------------------------ main
+TRANSCRIPT_FIX_HELP = (
+    "replace words in speech transcripts: whole words or phrases, any case; TO empty drops them "
+    "(e.g. passio=Paseo, um=); repeatable"
+)
 STT_LANGUAGE_HELP = (
     "spoken language as an ISO 639-1 code (es, fr, de, pt-BR, ar, hi, zh, ja, ko, ru ...) "
     "or auto (default): sent to speech-to-text and named in the planner prompt"
@@ -1115,6 +1132,7 @@ def build_parser() -> argparse.ArgumentParser:
         "whisper-local to keep the audio on this Mac (setup: the README section Voice that stays on your Mac)",
     )
     r.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
+    r.add_argument("--transcript-fix", action="append", metavar="FROM=TO", help=TRANSCRIPT_FIX_HELP)
     mode = r.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", default=True, help="print commands, inject nothing (default)")
     mode.add_argument("--live", action="store_true", help="inject real input")
@@ -1179,6 +1197,7 @@ def build_parser() -> argparse.ArgumentParser:
     for key in ("provider", "decider", "stt", "config"):
         serve.add_argument("--" + key)
     serve.add_argument("--stt-language", metavar="CODE", help=STT_LANGUAGE_HELP)
+    serve.add_argument("--transcript-fix", action="append", metavar="FROM=TO", help=TRANSCRIPT_FIX_HELP)
     serve.add_argument("--runs-dir", help="write a JSONL timing log per app session here (local only)")
     serve.add_argument("--pointer", help="pointer lane for `point` lines: dexter or dexter:ws://host:port/ws")
     serve.set_defaults(func=cmd_serve)

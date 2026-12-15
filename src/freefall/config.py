@@ -93,6 +93,8 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         # another company than the one the user chose.
         "provider",
         "stt",
+        # A cloned repo must not rewrite what the user said.
+        "transcript_fixes",
     }
 )
 
@@ -186,6 +188,11 @@ class Config:
     # Spoken language as an ISO 639-1 code ("es", "fr", "pt-BR" -> "pt"); ""
     # = detect. Sent to the transcription call and named in the planner prompt.
     stt_language: str = ""
+    # Word fixes for speech transcripts: source phrase -> replacement ("passio"
+    # -> "Paseo"); an empty replacement drops the words (fillers like "um").
+    # The app keeps these in Settings > Voice > Word fixes and passes them as
+    # --transcript-fix; config.toml and the CLI flag also work.
+    transcript_fixes: dict[str, str] = field(default_factory=dict)
     partial_every_s: float = 1.0
 
     # live mode (README: Live mode)
@@ -295,6 +302,20 @@ def _checked(key: str, current: Any, value: Any) -> Any:
     return value
 
 
+def _checked_transcript_fixes(value: Any) -> dict[str, str]:
+    """[transcript_fixes] table: phrase -> replacement (may be empty)."""
+    if not isinstance(value, dict):
+        raise ValueError(f"config 'transcript_fixes' must be a table, got {value!r}")
+    out: dict[str, str] = {}
+    for source, target in value.items():
+        if not isinstance(source, str) or not source.strip() or len(source) > 120 or "\n" in source:
+            raise ValueError(f"config 'transcript_fixes' key must be a one-line phrase, got {source!r}")
+        if not isinstance(target, str) or len(target) > 200 or "\n" in target:
+            raise ValueError(f"config 'transcript_fixes' value for {source!r} must be a one-line string")
+        out[" ".join(source.split())] = target
+    return out
+
+
 def _checked_ollama(value: Any) -> dict[str, Any]:
     """[ollama] table: think = true | false | ["model", ...]."""
     if not isinstance(value, dict):
@@ -319,6 +340,8 @@ def _apply(cfg: Config, data: dict[str, Any]) -> None:
             cfg.base_urls.update({k: str(v) for k, v in value.items()})
         elif key == "ollama":
             cfg.ollama.update(_checked_ollama(value))
+        elif key == "transcript_fixes":
+            cfg.transcript_fixes.update(_checked_transcript_fixes(value))
         elif key in names:
             setattr(cfg, key, _checked(key, getattr(cfg, key), value))
 

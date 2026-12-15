@@ -377,6 +377,31 @@ struct SettingsView: View {
                 Text("The language you speak. It goes to speech to text and tells the model how to read your request. Applies to the brain Freefall starts.")
                     .font(T.callout).foregroundStyle(P.ink2)
             }
+            Section(header: FormHeader("Word fixes")) {
+                ForEach(state.transcriptFixes.indices, id: \.self) { i in
+                    HStack(spacing: 8) {
+                        TextField("Heard", text: Binding(
+                            get: { i < state.transcriptFixes.count ? state.transcriptFixes[i].from : "" },
+                            set: { v in if i < state.transcriptFixes.count { state.transcriptFixes[i].from = v } }
+                        )).textFieldStyle(.roundedBorder)
+                        Text("→").foregroundStyle(P.ink2)
+                        TextField("Replace with (empty removes)", text: Binding(
+                            get: { i < state.transcriptFixes.count ? state.transcriptFixes[i].to : "" },
+                            set: { v in if i < state.transcriptFixes.count { state.transcriptFixes[i].to = v } }
+                        )).textFieldStyle(.roundedBorder)
+                        Button {
+                            if i < state.transcriptFixes.count { state.transcriptFixes.remove(at: i) }
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove word fix \(i + 1)")
+                    }
+                }
+                Button("Add word fix") { state.transcriptFixes.append(TranscriptFix()) }.buttonStyle(LinkButton())
+                Text("Applied to speech transcripts only: whole words or phrases, any case, longest phrase first. Leave the replacement empty to drop the word, such as a filler. Saved with the brain's settings and applied when it restarts.")
+                    .font(T.callout).foregroundStyle(P.ink2)
+            }
             Section(header: FormHeader("Spoken replies")) {
                 Toggle(isOn: $state.voiceOn) {
                     VStack(alignment: .leading, spacing: 2) {
