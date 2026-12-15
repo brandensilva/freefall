@@ -14,8 +14,10 @@ import pytest
 from PIL import Image
 
 from freefall import instant
-from freefall.commands import Command, Rejected, parse_line
+from freefall.commands import MUTATING, Command, Rejected, parse_line
 from freefall.config import Config
+from freefall.decide.base import Answer
+from freefall.elements import parse_table
 from freefall.safety.gate import SafetyGate
 from freefall.server import Hub
 from freefall.server.session import HEADER
@@ -58,6 +60,10 @@ from ws_test_server import socket_dir, ws_connection
         ("open the Downloads folder", "open", dict(text="Downloads")),
         ("open System Settings", "open", dict(text="System Settings")),
         ("open ~/Projects", "open", dict(text="~/Projects")),
+        ("focus calendar", "focus", dict(text="calendar")),
+        ("focus on the Safari app", "focus", dict(text="Safari")),
+        ("switch to the Paseo app", "focus", dict(text="Paseo")),
+        ("switch to next tab", "press", dict(keys=("control", "tab"))),
     ],
 )
 def test_grammar_matches(text, kind, extra):
@@ -157,6 +163,27 @@ def test_plan_lines_parse_and_pass_through_the_gate():
         instant.plan(click, 640, 400, (700, 20))
     # Scrolls land at the pointer when it is over the frame.
     assert instant.plan(instant.match("scroll up"), 640, 400, (5, 6)) == ["scroll 5 6 0 -360"]
+
+
+def test_focus_is_an_instant_command_but_not_a_risk_check():
+    for text in ["focus calendar", "Focus on the Paseo app.", "switch to Paseo", "switch to next tab"]:
+        assert instant.match(text) is not None, text
+    assert instant.match("switch to next tab").kind == "press"
+    assert instant.match("focus") is None and instant.match("focus on") is None
+    assert instant.plan(instant.match("focus on the Paseo app"), 640, 400) == ['focus "Paseo"']
+    assert instant.plan(instant.match("switch to Calendar"), 640, 400) == ['focus "Calendar"']
+    cmd = parse_line('focus "Paseo"')
+    assert isinstance(cmd, Command) and cmd.verb == "focus" and cmd.args["text"] == "Paseo"
+    assert "focus" in MUTATING
+    assert isinstance(parse_line('focus ""'), Rejected)
+    assert not SafetyGate().needs_risk_check(cmd)  # no decider risk call, like focus #N
+    # The element form is unchanged.
+    t = parse_table(
+        dict(
+            table="t1", frame_seq=17, frame=[640, 400], elements=[dict(n=1, role="AXTextField", x=4, y=10, w=80, h=16)]
+        )
+    )
+    assert parse_line("focus #1", elements=t).verb == "el_focus"
 
 
 def test_open_is_a_gated_command():
@@ -457,3 +484,45 @@ def test_unmatched_text_still_goes_to_the_model(monkeypatch):
 
     asyncio.run(run())
     assert built == ["openai:gpt-6-luna", "openai:gpt-6-luna"]
+
+
+def test_focus_app_resolves_before_the_planner(monkeypatch):
+    NoNetwork(monkeypatch)
+    monkeypatch.setattr("freefall.apps.app_names", lambda: ["Calendar", "Paseo", "Passwords"])
+
+    class Pick:
+        name = "clef:fake"
+
+        def __init__(self):
+            self.calls = []
+
+        async def decide(self, questions, *, text="", images=(), state=None):
+            self.calls.append((questions, text))
+            q = questions[0]
+            return [Answer(q.name, "choice", choice="Paseo", confidence=0.93, backend=self.name)]
+
+    pick = Pick()
+    monkeypatch.setattr("freefall.server.session.get_decider", lambda *a, **k: pick)
+
+    async def run():
+        async with client("background") as (ws, s):
+            # Exact name: straight to the command, no decider question.
+            await send(ws, "input.text.append", text="focus calendar")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == 'focus "Calendar"'
+            await ack(ws, c)
+            await until(ws, "task.updated", state="done")
+            await asyncio.wait_for(s.job, 1)
+            assert pick.calls == []
+            # Misheard name: one choice question to the decider, still no planner.
+            await send(ws, "input.text.append", text="focus passio")
+            c = (await until(ws, "computer.commands"))["cmds"][0]
+            assert c["line"] == 'focus "Paseo"'
+            await ack(ws, c)
+            await until(ws, "task.updated", state="done")
+            await asyncio.wait_for(s.job, 1)
+            (questions, text) = pick.calls[0]
+            assert questions[0].kind == "choice" and "Paseo" in questions[0].options
+            assert "passio" in questions[0].instructions and "passio" in text
+
+    asyncio.run(run())

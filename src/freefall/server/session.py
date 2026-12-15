@@ -14,6 +14,7 @@ from io import BytesIO
 from PIL import Image
 
 from .. import draw, instant
+from ..apps import resolve_focus
 from ..audio.stt import AudioTooLong, MissingSTTKey, make_stt, voice_stays_local
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
@@ -696,6 +697,15 @@ class Session:
         # always planned by the model.
         if key is None and provider is None:
             intent = instant.match(text, last_scroll=self.last_scroll, now=self.clock.now(), platform=self.platform)
+            if intent is not None and intent.kind == "focus":
+                # The app a spoken "focus <app>" means, before any planner turn:
+                # an exact name at once, else one typed choice to the decider.
+                try:
+                    asker = get_decider(decider or self.cfg.decider, self.cfg)
+                except Exception:
+                    asker = None
+                resolved = await resolve_focus(intent.text, asker)
+                intent = instant.Intent("focus", text=resolved) if resolved else None
             if intent is not None:
                 return self.start_instant(text, intent, mode, decider, user=user)
         # A scripted planner (fake:demo and friends) replays fixed clicks and

@@ -181,6 +181,7 @@ public final class Executor {
             return ExecOutcome(ok: false, error: "bad_command: element commands need an element table", via: "none")
         }
         if case .open(let name) = cmd { return open(name) }
+        if case .focusApp(let name) = cmd { return focus(name) }
         // The picture travels with the wire command; the session calls copyPicture.
         if case .copyRegion = cmd { return copyPicture(nil) }
         var planHeld = held
@@ -540,6 +541,44 @@ public final class Executor {
             lastPID = pid
         }
         return ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: ["open": kind])
+    }
+
+    // MARK: - focus "name"
+
+    /// Brings an app to the front in every mode (launching it if needed).
+    /// Returns an error string or nil. Replaceable in tests.
+    public var performFocus: (OpenTarget) -> String? = { target in
+        guard case .app(let path) = target else { return "open_not_found" }
+        let ws = NSWorkspace.shared
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.activates = true
+        let done = DispatchSemaphore(value: 0)
+        var failed = false
+        ws.openApplication(at: URL(fileURLWithPath: path), configuration: cfg) { _, e in
+            failed = e != nil
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 5) == .timedOut { return "open_timeout" }
+        return failed ? "open_failed" : nil
+    }
+
+    /// `focus "name"`: bring an app to the front in Background as well as
+    /// Drive (unlike `open`, which Background keeps out of the user's focus).
+    /// Dry-run resolves and reports only; a folder or an unknown name is
+    /// open_not_found; a session with a target app focuses only that app.
+    func focus(_ name: String) -> ExecOutcome {
+        func fail(_ why: String) -> ExecOutcome { ExecOutcome(ok: false, error: why, via: "none") }
+        if mode == .guide { return fail(Self.guideRefusal) }
+        guard let target = resolveOpen(name) else { return fail("open_not_found") }
+        guard case .app(let path) = target else { return fail("open_not_found") }
+        if !isTargetApp(path) { return fail("off_target_app") }
+        if mode == .dryRun {
+            return ExecOutcome(ok: true, via: "dry-run", postedAt: clock.now(), observed: ["focus": "app"])
+        }
+        let t = clock.now()
+        if let err = performFocus(target) { return fail(err) }
+        if mode == .background, held.isEmpty, let pid = runningPID(path) { lastPID = pid }
+        return ExecOutcome(ok: true, via: "workspace", postedAt: t, observed: ["focus": "app"])
     }
 
     // MARK: - copy X Y W H

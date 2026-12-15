@@ -9,8 +9,11 @@ One command per line; a line is executed as soon as its newline arrives.
     inspect X Y W H     say "short spoken reply"                done "summary"
     task add "..." | task activate ID | task done ID | note "..."
     point "Click the Apply button"   (hand one mouse step to the pointer lane)
-    open "Safari" | open "Downloads"  (open or bring forward an app, or open a
-                                       folder; the client resolves the name)
+    open "Safari" | open "Downloads"  (open an app or a folder; the client
+                                       resolves the name; Background opens it
+                                       without taking focus)
+    focus "Safari"            (bring an app to the front in every mode; the
+                               client launches it if needed)
     copy X Y W H        (copy that part of the screenshot to the clipboard as
                          an image; the brain crops the frame, the client only
                          puts the picture on the clipboard)
@@ -84,7 +87,7 @@ VERB_ALIASES = {
 # Element commands (internal verbs; the wire line is `press #N`, `type #N "..."`,
 # `focus #N`). They act on an accessibility element by its id in the table.
 ELEMENT_VERBS = {"el_press", "el_type", "el_focus"}
-MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "copy"} | ELEMENT_VERBS
+MUTATING = {"click", "double", "drag", "type", "press", "hold", "scroll", "open", "focus", "copy"} | ELEMENT_VERBS
 POINTER = {"move", "click", "double", "drag", "scroll", "inspect"}
 # Rectangles of the screenshot: X Y W H.
 RECT_VERBS = {"inspect", "highlight", "copy"}
@@ -99,7 +102,7 @@ COORD_VERBS = POINTER | {"point_at", "circle", "arrow", "highlight", "copy"}
 # refused in code (brain and client), so a verb added later is refused until
 # it is listed here.
 GUIDE_VERBS = {"say", "done", "note", "task", "wait", "inspect"} | SHOW_VERBS
-STRING_VERBS = {"type", "say", "done", "note", "point", "open"}
+STRING_VERBS = {"type", "say", "done", "note", "point", "open", "focus"}
 MAX_WAIT_MS = 10_000
 MIN_COPY_PX = 8  # copy X Y W H: smaller than this is a slip, not a picture
 MAX_TYPE_CHARS = 2_000
@@ -352,7 +355,10 @@ def parse_line(
             return None if verb_word[0].isupper() else bad("ink needs a shape: box, circle, arrow, line, pen, clear...")
         verb, rest = sub_verb, sub.group(2).strip()
 
-    if verb == "focus" or (verb in {"press", "click", "type", "point"} and rest.startswith("#")):
+    if verb in {"focus", "press", "click", "type", "point"} and rest.startswith("#"):
+        return _element_line(verb, verb_raw, m.group(1), rest, raw, index, elements)
+    # "focus 3" (no #) is a slip for the element form, not an app called "3".
+    if verb == "focus" and re.match(r"\d", rest):
         return _element_line(verb, verb_raw, m.group(1), rest, raw, index, elements)
 
     if verb == "point" and re.match(_NUM, rest):
@@ -388,6 +394,8 @@ def parse_line(
             return bad(f"point needs one short instruction (1-{MAX_POINT_CHARS} printable chars)")
         if verb == "open" and not (text.strip() and len(text) <= MAX_OPEN_CHARS and text.isprintable()):
             return bad(f"open needs an app or folder name (1-{MAX_OPEN_CHARS} printable chars)")
+        if verb == "focus" and not (text.strip() and len(text) <= MAX_OPEN_CHARS and text.isprintable()):
+            return bad(f"focus needs an app name (1-{MAX_OPEN_CHARS} printable chars)")
         return Command(verb, {"text": text}, raw, index)
 
     tokens = [t for t in re.split(r"[\s,]+", rest) if t]

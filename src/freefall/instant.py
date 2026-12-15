@@ -1,6 +1,7 @@
 """Instant commands: a small English grammar matched before any model call.
 
     open <app or folder>       -> open "<name>"
+    focus <app> | focus on <app> | switch to <app>  -> focus "<name>"
     scroll up|down [N]         -> scroll X Y 0 DY   (N notches of 3 lines, default 3)
     scroll down a [full] page | page down | scroll up 2 pages | half a page
                                -> scroll X Y 0 DY   (a page is 85% of the frame height)
@@ -75,8 +76,8 @@ class InstantError(ValueError):
 
 @dataclass(frozen=True)
 class Intent:
-    kind: str  # open | scroll | press | click | type | repeat
-    text: str = ""  # open: the name; type: the text
+    kind: str  # open | focus | scroll | press | click | type | repeat
+    text: str = ""  # open/focus: the name; type: the text
     keys: tuple[str, ...] = ()
     dx: int = 0
     dy: int = 0
@@ -196,6 +197,28 @@ def match(
         keys = ("control", "tab") if m.group(1) == "next" else ("control", "shift", "tab")
         return Intent("press", keys=keys)
 
+    # Bringing an app to the front without the planner: "focus Safari",
+    # "focus on the Safari app", "switch to Safari" (tabs were matched above).
+    focus_rest = None
+    if verb == "focus" and rest:
+        focus_rest = re.sub(r"^on\s+", "", rest, flags=re.I)
+    elif verb == "switch" and re.match(r"to\s+", rest, re.I):
+        focus_rest = re.sub(r"^to\s+", "", rest, flags=re.I)
+    if focus_rest is not None:
+        name = re.sub(r"^(the|my)\s+", "", focus_rest, flags=re.I).strip()
+        name = re.sub(r"\s+(app|application)$", "", name, flags=re.I).strip()
+        if (
+            not name
+            or len(name) > MAX_OPEN_CHARS
+            or len(name.split()) > 4
+            or not _OPEN_NAME.match(name)
+            or _ARTICLE.match(name)
+            or _TASKY.search(name)
+            or name.lower() in {"tab", "window", "it", "this", "that", "up", "a new tab", "new tab"}
+        ):
+            return None
+        return Intent("focus", text=name)
+
     m = _ZOOM.match(low)
     if m:
         shortcut = "cmd" if resolve_platform(platform) == "macos" else "control"  # ctrl on Windows and Linux
@@ -263,6 +286,8 @@ def plan(intent: Intent, width: int, height: int, pointer: tuple[int, int] | Non
         return ["type " + quote(intent.text)]
     if k == "open":
         return ["open " + quote(intent.text)]
+    if k == "focus":
+        return ["focus " + quote(intent.text)]
     if k == "click":
         if pointer is None:
             raise InstantError(

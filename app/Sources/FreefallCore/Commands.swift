@@ -11,6 +11,7 @@ import Foundation
 ///     press #N | click #N    type #N "text"    focus #N   (element N of the
 ///                                                         ax.elements table)
 ///     open "Safari" | open "Downloads"   (open an app or a folder, see OpenTarget)
+///     focus "Safari"                     (bring an app to the front; apps only)
 ///     point X Y ["label"] | point #N ["label"]           (show, never act)
 ///     circle X Y R    arrow X1 Y1 X2 Y2    highlight X Y W H    clear
 ///     box, ellipse, line, stroke, step, label, card, text, pen, marker,
@@ -47,9 +48,12 @@ public enum Command: Equatable, Sendable {
     case pressElement(n: Int)
     case typeElement(n: Int, text: String)
     case focusElement(n: Int)
-    /// Open (or bring forward) an app, or open a folder, by name. No OS events,
-    /// but it acts: refused in Guide.
+    /// Open an app or a folder by name. No OS events, but it acts: refused in
+    /// Guide. Background opens without taking focus; Drive brings it forward.
     case open(target: String)
+    /// Bring an app to the front, in every mode (launching it if needed). No
+    /// OS events, but it acts: refused in Guide.
+    case focusApp(target: String)
     /// Copy that part of the screenshot to the clipboard as a picture. The
     /// brain cuts it from the frame and sends it with the command; the client
     /// only writes the clipboard. No OS events, but it acts: refused in Guide.
@@ -112,6 +116,7 @@ public enum Command: Equatable, Sendable {
         case .typeElement: return "type"
         case .focusElement: return "focus"
         case .open: return "open"
+        case .focusApp: return "focus"
         case .copyRegion: return "copy"
         case .pointAt, .pointElement: return "point"
         case .draw(let d): return d.shape.rawValue
@@ -163,7 +168,7 @@ public enum CommandParser {
         "key": "press", "hotkey": "press", "keypress": "press", "sleep": "wait",
         "finish": "done", "write": "type",
     ].merging(DrawParser.aliases) { a, _ in a }
-    static let stringVerbs: Set<String> = ["type", "say", "done", "note", "open"]
+    static let stringVerbs: Set<String> = ["type", "say", "done", "note", "open", "focus"]
 
     static func unquote(_ text: String) -> String {
         let s = text.trimmingCharacters(in: .whitespaces)
@@ -258,7 +263,11 @@ public enum CommandParser {
             rest = String(rest[sr.upperBound...]).trimmingCharacters(in: .whitespaces)
         }
 
-        if verb == "focus" || (["press", "click", "type", "point"].contains(verb) && rest.hasPrefix("#")) {
+        if ["focus", "press", "click", "type", "point"].contains(verb) && rest.hasPrefix("#") {
+            return element(verb: verb, verbRaw: verbRaw, verbWord: verbWord, rest: rest, ok: ok, bad: bad)
+        }
+        // "focus 3" (no #) is a slip for the element form, not an app called "3".
+        if verb == "focus", rest.first?.isNumber == true {
             return element(verb: verb, verbRaw: verbRaw, verbWord: verbWord, rest: rest, ok: ok, bad: bad)
         }
 
@@ -300,6 +309,12 @@ public enum CommandParser {
                     return bad("open needs an app or folder name (1-\(maxOpenChars) printable chars)")
                 }
                 return ok(.open(target: text))
+            case "focus":
+                let printable = !text.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
+                guard !text.trimmingCharacters(in: .whitespaces).isEmpty, text.count <= maxOpenChars, printable else {
+                    return bad("focus needs an app name (1-\(maxOpenChars) printable chars)")
+                }
+                return ok(.focusApp(target: text))
             case "say": return ok(.say(text: text))
             case "done": return ok(.done(text: text))
             default: return ok(.note(text: text))

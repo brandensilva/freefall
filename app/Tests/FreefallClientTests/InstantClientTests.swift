@@ -72,6 +72,53 @@ import Testing
         }
     }
 
+    @Test func focusBringsTheAppForwardInEveryMode() {
+        final class Focuses { var calls: [OpenTarget] = [] }
+        let focuses = Focuses()
+        func focusExecutor(_ mode: InputMode, target: String? = nil) -> Executor {
+            let e = Executor(mode: mode, targetApp: target)
+            e.resolveOpen = { name in
+                switch name.lowercased() {
+                case "safari": return .app(path: "/Applications/Safari.app")
+                case "calendar": return .app(path: "/System/Applications/Calendar.app")
+                case "downloads": return .folder(path: "/Homes/me/Downloads")
+                default: return nil
+                }
+            }
+            e.performFocus = { t in
+                focuses.calls.append(t)
+                return nil
+            }
+            e.runningPID = { _ in 4242 }
+            return e
+        }
+        // Dry-run resolves and reports, activates nothing.
+        var out = focusExecutor(.dryRun).execute(.focusApp(target: "Safari"), mapping: nil)
+        #expect(out.ok && out.via == "dry-run" && out.observed["focus"] == "app" && out.planned.isEmpty)
+        #expect(focuses.calls.isEmpty)
+        // Background and drive both activate it, unlike open.
+        for mode in [InputMode.background, .drive] {
+            let e = focusExecutor(mode)
+            out = e.execute(.focusApp(target: "Safari"), mapping: nil)
+            #expect(out.ok && out.via == "workspace" && out.observed["focus"] == "app")
+            #expect(e.lastPID == (mode == .background ? 4242 : nil))
+        }
+        #expect(focuses.calls == [.app(path: "/Applications/Safari.app"), .app(path: "/Applications/Safari.app")])
+        // Guide refuses before it looks the name up; a folder is not an app;
+        // a missing app is open_not_found.
+        let guide = focusExecutor(.guide)
+        #expect(guide.execute(.focusApp(target: "Safari"), mapping: nil).error == Executor.guideRefusal)
+        let e = focusExecutor(.background)
+        #expect(e.execute(.focusApp(target: "downloads"), mapping: nil).error == "open_not_found")
+        #expect(e.execute(.focusApp(target: "Nonexistent"), mapping: nil).error == "open_not_found")
+        #expect(focuses.calls.count == 2)
+        // A Private/target-app session may only focus its own app.
+        let locked = focusExecutor(.background, target: "Safari")
+        #expect(locked.execute(.focusApp(target: "Calendar"), mapping: nil).error == "off_target_app")
+        #expect(locked.execute(.focusApp(target: "Safari"), mapping: nil).ok)
+        #expect(focuses.calls.count == 3)
+    }
+
     /// Demo parity: "take a screenshot of just the board, now paste that under
     /// the poem". `copy X Y W H` puts the picture the brain cut from the frame
     /// on the clipboard; nothing else is posted.
