@@ -212,6 +212,20 @@ import Testing
         #expect(Disclosure.ollamaBaseURL(env: [:], configText: nil) == nil)
     }
 
+    @Test func omlxOnThisMacIsLocalAndARemoteOneIsNamed() {
+        #expect(Disclosure.recipients(provider: "oMLX", liveProvider: nil, openAIKey: false) == [])
+        #expect(Disclosure.recipients(provider: "oMLX", liveProvider: nil, openAIKey: false,
+                                      localBaseURL: "http://127.0.0.1:8010/v1") == [])
+        #expect(Disclosure.recipients(provider: "oMLX", liveProvider: nil, openAIKey: false,
+                                      localBaseURL: "http://gpu-box.lan:8010/v1") == ["the oMLX server at gpu-box.lan"])
+        #expect(Disclosure.firstRun(recipients: ["the oMLX server at gpu-box.lan"]).contains("to the oMLX server at gpu-box.lan,"))
+        let toml = "provider = \"omlx:Qwen4-35B-A3B-oQ6e-mtp\"\n[base_urls]\nomlx = \"http://gpu-box.lan:8010/v1\"\n"
+        #expect(Disclosure.localBaseURL(vendor: "omlx", env: [:], configText: toml) == "http://gpu-box.lan:8010/v1")
+        #expect(Disclosure.localBaseURL(vendor: "omlx", env: ["FREEFALL_OMLX_BASE_URL": "http://10.0.0.5/v1"], configText: nil)
+            == "http://10.0.0.5/v1")
+        #expect(Disclosure.localBaseURL(vendor: "ollama", env: [:], configText: nil) == nil)
+    }
+
     /// Stored as the accepted set; an install that accepted the old plain
     /// flag counts as accepted for the current recipients (Live off).
     @Test func consentLoadsTheSetOrMigratesTheOldFlag() {

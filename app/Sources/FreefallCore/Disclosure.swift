@@ -64,7 +64,9 @@ public enum Disclosure {
         var out: [String] = []
         func add(_ name: String?) { if let name, !out.contains(name) { out.append(name) } }
         add(plannerName(provider: provider, model: model))
-        if BrainLaunch.provider(named: provider).vendor == "ollama" { add(localServer(baseURL: localBaseURL)) }
+        let vendor = BrainLaunch.provider(named: provider).vendor
+        if vendor == "ollama" { add(localServer(baseURL: localBaseURL)) }
+        if vendor == "omlx" { add(localServer(baseURL: localBaseURL, server: "the oMLX server")) }
         if !voiceLocal, let live = liveProvider, let vendor = live.split(separator: ":").first {
             add(company(vendor: String(vendor)))
         }
@@ -83,17 +85,24 @@ public enum Disclosure {
 
     /// The Local model's server when it is not on this Mac ("the Ollama
     /// server at gpu-box.lan"); nil for the default or a loopback address.
-    public static func localServer(baseURL: String?) -> String? {
+    public static func localServer(baseURL: String?, server: String = "the Ollama server") -> String? {
         guard let raw = baseURL?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
-        guard let host = URL(string: raw)?.host, !host.isEmpty else { return "the Ollama server at \(raw)" }
-        return isLoopback(host: host) ? nil : "the Ollama server at \(host)"
+        guard let host = URL(string: raw)?.host, !host.isEmpty else { return "\(server) at \(raw)" }
+        return isLoopback(host: host) ? nil : "\(server) at \(host)"
     }
 
     /// The Ollama base URL the brain the app starts will use: the
     /// FREEFALL_OLLAMA_BASE_URL variable, else `ollama` under
     /// `[base_urls]` (or `base_urls.ollama`) in the brain's config file.
     public static func ollamaBaseURL(env: [String: String], configText: String?) -> String? {
-        if let v = env["FREEFALL_OLLAMA_BASE_URL"], !v.isEmpty { return v }
+        localBaseURL(vendor: "ollama", env: env, configText: configText)
+    }
+
+    /// The base URL a local vendor's server runs at (ollama, omlx), as the brain
+    /// will read it: `FREEFALL_<VENDOR>_BASE_URL`, else `[base_urls] <vendor>`
+    /// (or `base_urls.<vendor>`) in the brain's config file.
+    public static func localBaseURL(vendor: String, env: [String: String], configText: String?) -> String? {
+        if let v = env["FREEFALL_\(vendor.uppercased())_BASE_URL"], !v.isEmpty { return v }
         guard let text = configText else { return nil }
         var section = ""
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -104,7 +113,7 @@ public enum Disclosure {
             let key = t[..<eq].trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "\"", with: "")
             let value = t[t.index(after: eq)...].trimmingCharacters(in: .whitespaces)
                 .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-            if (section == "base_urls" && key == "ollama") || (section.isEmpty && key == "base_urls.ollama") { return value }
+            if (section == "base_urls" && key == vendor) || (section.isEmpty && key == "base_urls.\(vendor)") { return value }
         }
         return nil
     }

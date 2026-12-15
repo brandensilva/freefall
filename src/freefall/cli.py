@@ -219,15 +219,18 @@ async def _local_servers(cfg: Config, transport=None) -> list[tuple[str, str]]:
         httpx.AsyncClient(timeout=0.5, trust_env=False, transport=transport) as local_c,
         httpx.AsyncClient(timeout=0.5, transport=transport) as remote_c,
     ):
-        for vendor in ("ollama", "lmstudio", "vllm"):
+        for vendor in ("ollama", "lmstudio", "vllm", "omlx"):
             try:
                 url = cfg.base_url(vendor)
             except ValueError as exc:
                 out.append((vendor, f"misconfigured: {exc}"))
                 continue
             c = local_c if _is_loopback(url) else remote_c
+            headers = {}
+            if vendor == "omlx" and cfg.api_key("omlx"):
+                headers["authorization"] = f"Bearer {cfg.api_key('omlx')}"
             try:
-                r = await c.get(f"{url}/models")
+                r = await c.get(f"{url}/models", headers=headers)
                 out.append((vendor, _local_server_status(r, url)))
             except Exception:
                 out.append((vendor, f"not running ({url})"))
@@ -238,6 +241,7 @@ LOCAL_SERVERS = {
     "ollama": ("Ollama", "ollama serve"),
     "lmstudio": ("LM Studio", "start the server in LM Studio"),
     "vllm": ("vLLM", "vllm serve <model>"),
+    "omlx": ("oMLX", "open oMLX and turn the server on"),
 }
 
 
@@ -253,6 +257,7 @@ KEY_ENV_FOR = {
     "openrouter": "OPENROUTER_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
     "vercel": "AI_GATEWAY_API_KEY",
+    "omlx": "OMLX_API_KEY",
 }
 
 # Freefall.app: provider names in Settings -> brain vendor. Keys live in the
@@ -268,6 +273,7 @@ APP_PROVIDERS = {
     "vercel": "vercel",
     "vercel ai gateway": "vercel",
     "local": "ollama",
+    "omlx": "omlx",
     "demo": "fake",
 }
 # Set by Freefall.app on the brain it starts: the key env var names it supplied
@@ -579,6 +585,7 @@ def cmd_doctor(args) -> int:
         "openai-compatible",
         "typesafe",
         "deepgram",
+        "omlx",
     ):
         src = cfg.api_key_source(vendor)
         status = f"found in ${src}" if src else "missing (" + " | ".join(cfg.key_envs.get(vendor, [])) + ")"

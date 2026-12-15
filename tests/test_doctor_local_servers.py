@@ -18,6 +18,8 @@ def test_local_servers_requires_200_openai_json_and_skips_loopback_proxy(monkeyp
             return httpx.Response(403, text="proxy denied")
         if port == 8000:
             return httpx.Response(200, text="<html>not an openai server</html>")
+        if port == 8010:
+            return httpx.Response(200, json={"object": "list", "data": [{"id": "Qwen4-35B-A3B-oQ6e-mtp"}]})
         raise AssertionError(f"unexpected port {port}")
 
     cfg = Config()
@@ -25,6 +27,7 @@ def test_local_servers_requires_200_openai_json_and_skips_loopback_proxy(monkeyp
     assert status["ollama"] == f"reachable at {cfg.base_url('ollama')} (1 models)"
     assert status["lmstudio"] == f"HTTP 403 ({cfg.base_url('lmstudio')})"
     assert status["vllm"] == f"unexpected response ({cfg.base_url('vllm')})"
+    assert status["omlx"] == f"reachable at {cfg.base_url('omlx')} (1 models)"
 
 
 def test_local_servers_loopback_does_not_hit_proxy(monkeypatch):

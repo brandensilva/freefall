@@ -13,11 +13,12 @@ from ._http import sse_json
 from .base import Frame, Message, ProviderError, StreamTiming, ToolSpec
 
 OLLAMA_PORT = 11434
-# Thinking off on Ollama. /v1/chat/completions reads `reasoning_effort`
-# ("none" turns thinking off; GPT-OSS maps it to "low"); the native /api/chat
-# reads `think`. Ollama ignores fields it does not know, so both are sent and
-# whichever this Ollama version reads takes effect.
-OLLAMA_THINK_OFF = {"reasoning_effort": "none", "think": False}
+OMLX_PORT = 8010
+# Thinking off on Ollama and oMLX. /v1/chat/completions reads `reasoning_effort`
+# ("none" turns thinking off; GPT-OSS maps it to "low"); Ollama's native /api/chat
+# reads `think`, and oMLX ignores a field it does not know. Both are sent and
+# whichever this server reads takes effect.
+THINK_OFF = {"reasoning_effort": "none", "think": False}
 
 
 def build_payload(model: str, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
@@ -71,7 +72,7 @@ class OpenAICompatibleProvider:
     def payload(self, messages: list[Message], images: Sequence[Frame], max_tokens: int) -> dict:
         p = build_payload(self.model, messages, images, max_tokens)
         if self.think_off:
-            p.update(OLLAMA_THINK_OFF)
+            p.update(THINK_OFF)
         return p
 
     async def stream(
@@ -119,8 +120,19 @@ def is_ollama(vendor: str, base_url: str) -> bool:
         return False
 
 
+def is_omlx(vendor: str, base_url: str) -> bool:
+    """The `omlx:` spec, or any compatible spec at oMLX's port on this Mac."""
+    if vendor == "omlx":
+        return True
+    try:
+        parts = urlsplit(base_url)
+        return parts.port == OMLX_PORT and _is_loopback(parts.hostname)
+    except ValueError:
+        return False
+
+
 def create(model: str, config, vendor: str = "openai-compatible") -> OpenAICompatibleProvider:
     key_vendor = vendor if vendor in config.key_envs else "openai-compatible"
     base_url = config.base_url(vendor)
-    think_off = is_ollama(vendor, base_url) and not config.ollama_think(model)
+    think_off = (is_ollama(vendor, base_url) and not config.ollama_think(model)) or is_omlx(vendor, base_url)
     return OpenAICompatibleProvider(model, config.api_key(key_vendor), base_url, vendor=vendor, think_off=think_off)

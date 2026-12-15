@@ -427,11 +427,13 @@ final class AppState: ObservableObject {
                               voiceLocal: voiceStaysLocal)
     }
 
-    /// Where the Local (Ollama) model runs, as the brain will read it.
+    /// Where the Local (Ollama) or oMLX model runs, as the brain will read it.
     var localBaseURL: String? {
+        let vendor = BrainLaunch.provider(named: provider).vendor
+        guard vendor == "ollama" || vendor == "omlx" else { return nil }
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/freefall/config.toml")
-        return Disclosure.ollamaBaseURL(env: ProcessInfo.processInfo.environment,
-                                        configText: try? String(contentsOf: config, encoding: .utf8))
+        return Disclosure.localBaseURL(vendor: vendor, env: ProcessInfo.processInfo.environment,
+                                       configText: try? String(contentsOf: config, encoding: .utf8))
     }
 
     var disclosureText: String {
