@@ -8,6 +8,8 @@ Specs:
   jev[:<model>]                  TypeSafe Jev (optional)
   jev:openrouter:<model>         Jev through OpenRouter's Decisions API,
                                  e.g. jev:openrouter:typesafe/jev-1.14
+  clef[:<model>]                 Cloudflare Clef decision model on a SystemOne
+                                 server (default: this Mac, no key)
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ DECIDERS: dict[str, str] = {
     "structured": "structured",
     "jev": "jev",
     "typesafe": "jev",
+    "clef": "clef",
 }
 
 

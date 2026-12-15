@@ -51,6 +51,8 @@ DEFAULT_BASE_URLS: dict[str, str] = {
     # Local Whisper server for speech-to-text (README: Voice that stays on your Mac). Loopback only:
     # audio/stt.py refuses any other host.
     "whisper-local": "http://127.0.0.1:8178/v1",
+    # Local Clef decision model (SystemOne API), `--decider clef:<model>`. No key.
+    "clef": "http://127.0.0.1:8012/v1",
 }
 
 FREEFALL_ENVS = {
