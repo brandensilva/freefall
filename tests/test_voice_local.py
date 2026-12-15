@@ -273,6 +273,35 @@ def test_whisper_local_is_the_default_loopback_spec():
     assert voice_stays_local(cfg) and not voice_stays_local(Config())
 
 
+def test_omlx_speech_model_is_local_when_the_server_is(offline, whisper, monkeypatch):
+    monkeypatch.setenv("OMLX_API_KEY", "omlx-test-key")
+    monkeypatch.setenv("FREEFALL_OMLX_BASE_URL", whisper.url)
+    cfg = Config(stt="omlx:parakeet-tdt-0.6b-v3", stt_language="en")
+    stt = make_stt(cfg.stt, cfg)
+    assert isinstance(stt, OpenAITranscription) and stt.vendor == "omlx" and stt.name == "omlx:parakeet-tdt-0.6b-v3"
+    assert voice_stays_local(cfg)
+    assert make_stt("omlx", cfg).model == "parakeet-tdt-0.6b-v3"
+    pcm = b"\x10\x00" * 24000  # 1 s at 24 kHz
+    assert asyncio.run(stt.transcribe(pcm, 24000)) == SPANISH
+    (req,) = whisper.posts()
+    assert req["path"] == "/v1/audio/transcriptions" and req["auth"] == "Bearer omlx-test-key"
+    assert req["fields"] == {"model": "parakeet-tdt-0.6b-v3", "response_format": "json", "language": "en"}
+    assert offline == []
+    # A remote oMLX is not "on this Mac".
+    monkeypatch.delenv("FREEFALL_OMLX_BASE_URL")
+    cfg.base_urls["omlx"] = "https://omlx.example.com/v1"
+    assert not voice_stays_local(cfg)
+
+
+def test_omlx_speech_needs_its_key(monkeypatch):
+    from freefall.audio.stt import MissingSTTKey
+
+    monkeypatch.delenv("OMLX_API_KEY", raising=False)
+    cfg = Config(stt="omlx:parakeet-tdt-0.6b-v3")
+    with pytest.raises(MissingSTTKey):
+        asyncio.run(make_stt(cfg.stt, cfg).transcribe(b"\0\0" * 1600, 16000))
+
+
 def test_local_transcription_sends_language_and_16k_audio_and_no_key(offline, whisper, tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-sent-anywhere-000000")
     monkeypatch.setenv("HTTPS_PROXY", "http://10.9.9.9:3128")  # a proxy would carry audio off the Mac
@@ -641,7 +670,12 @@ def test_session_created_reports_whether_voice_stays_local():
         )
         return next(e for e in ws.sent if e["type"] == "session.created")
 
-    for stt, want in (("whisper-local", True), ("openai:gpt-4o-mini-transcribe", False), ("fake:x", False)):
+    for stt, want in (
+        ("whisper-local", True),
+        ("omlx:parakeet-tdt-0.6b-v3", True),
+        ("openai:gpt-4o-mini-transcribe", False),
+        ("fake:x", False),
+    ):
         ev = asyncio.run(created(stt))
         assert ev["data"]["voice_local"] is want, stt
         assert not list(validator.iter_errors(ev)), ev

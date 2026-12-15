@@ -5,6 +5,8 @@
   gemini:<model>          Google Gemini generateContent with inline WAV audio
   whisper-local[:<model>] a Whisper server on this Mac (whisper.cpp or faster-whisper),
                           loopback only: the audio never leaves the machine (README: Voice that stays on your Mac)
+  omlx[:<model>]          the oMLX server on this Mac (OpenAI-compatible; default parakeet-tdt-0.6b-v3),
+                          key from OMLX_API_KEY; a loopback base URL counts as voice staying local
   openai-compatible:<model> a local or self-hosted server; the key is optional
   deepseek:asr            DeepSeek /v1/tools/asr (one model, up to 120 s per request;
                           only when DeepSeek is the model, see cli.serve_notes)
@@ -28,10 +30,12 @@ from typing import Protocol
 
 import httpx
 
-from ..config import Config, split_spec
+from ..config import Config, _is_loopback, split_spec
 from ..providers._http import _safe_error_text, client
 
 LOCAL_VENDOR = "whisper-local"
+OMLX_VENDOR = "omlx"
+OMLX_DEFAULT_MODEL = "parakeet-tdt-0.6b-v3"
 LOCAL_RATE = 16000  # what Whisper models take; resampling here keeps the server simple
 LOCAL_DEFAULT_MODEL = "whisper-1"  # whisper.cpp ignores the name; faster-whisper servers want a real one
 
@@ -350,9 +354,18 @@ class FakeSTT:
 
 
 def voice_stays_local(config: Config) -> bool:
-    """True when speech-to-text is the loopback Whisper server ("Voice stays
-    on this Mac"). Live mode, which streams the mic to its model, is refused then."""
-    return split_spec(config.stt)[0] == LOCAL_VENDOR
+    """True when speech-to-text is a loopback server on this Mac: the local
+    Whisper server ("Voice stays on this Mac"), or oMLX at a loopback base URL.
+    Live mode, which streams the mic to its model, is refused then."""
+    vendor = split_spec(config.stt)[0]
+    if vendor == LOCAL_VENDOR:
+        return True
+    if vendor == OMLX_VENDOR:
+        try:
+            return _is_loopback(httpx.URL(config.base_url_unchecked(OMLX_VENDOR)).host)
+        except Exception:
+            return False
+    return False
 
 
 def make_stt(spec: str, config: Config) -> STT:
@@ -362,6 +375,14 @@ def make_stt(spec: str, config: Config) -> STT:
         return FakeSTT(model)
     if vendor == LOCAL_VENDOR:
         return LocalWhisper(model, config.base_url_unchecked(LOCAL_VENDOR), language)
+    if vendor == OMLX_VENDOR:
+        return OpenAITranscription(
+            model or OMLX_DEFAULT_MODEL,
+            config.api_key(OMLX_VENDOR),
+            config.base_url(OMLX_VENDOR),
+            OMLX_VENDOR,
+            language,
+        )
     if vendor in {"openai", "groq", "openai-compatible"}:
         return OpenAITranscription(model, config.api_key(vendor), config.base_url(vendor), vendor, language)
     if vendor == "deepseek":

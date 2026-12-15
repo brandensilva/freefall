@@ -69,7 +69,8 @@ public enum BrainLaunch {
     /// brain uses for push-to-talk speech-to-text and the safety checker (it
     /// falls back to an offline checker without one). Other saved keys stay
     /// in the Keychain.
-    public static func brainKeyAccounts(provider name: String, liveProvider: String) -> [String] {
+    public static func brainKeyAccounts(provider name: String, liveProvider: String,
+                                        voiceEngine: Voice.Engine = .whisper) -> [String] {
         let liveVendor = liveProvider.split(separator: ":").first.map { $0.lowercased() } ?? ""
         let liveKey = ["gemini-live": "GEMINI_API_KEY", "gemini": "GEMINI_API_KEY",
                        "openai-realtime": "OPENAI_API_KEY", "realtime": "OPENAI_API_KEY",
@@ -78,6 +79,8 @@ public enum BrainLaunch {
         for a in [provider(named: name).keyAccount, liveKey, "OPENAI_API_KEY"].compactMap({ $0 }) where !out.contains(a) {
             out.append(a)
         }
+        // Local voice through oMLX needs the oMLX key handed to the brain too.
+        if voiceEngine == .omlx, !out.contains("OMLX_API_KEY") { out.append("OMLX_API_KEY") }
         return out
     }
 
@@ -204,19 +207,30 @@ public enum BrainLaunch {
     }
 
     /// Voice settings for the brain the app starts. `local` keeps the audio on
-    /// this Mac: speech-to-text goes to a Whisper server on 127.0.0.1 (the
-    /// brain refuses any other host). `language` is an ISO 639-1 code, "" =
-    /// detect. Command and setting names stay English whatever it is.
+    /// this Mac: speech-to-text goes to a local server, either the Whisper
+    /// server on 127.0.0.1 (the brain refuses any other host) or the oMLX
+    /// server's speech model (Parakeet) on loopback. `language` is an ISO
+    /// 639-1 code, "" = detect. Command and setting names stay English.
     public struct Voice: Equatable, Sendable {
+        /// Which local speech-to-text server runs while "Voice stays on this Mac" is on.
+        public enum Engine: String, CaseIterable, Sendable {
+            case whisper  // whisper.cpp server on this Mac (127.0.0.1:8178)
+            case omlx     // the oMLX server's speech model (Parakeet v3, 127.0.0.1:8010)
+        }
+
         public var local: Bool
         public var language: String
-        public init(local: Bool = false, language: String = "") {
+        public var engine: Engine
+        public init(local: Bool = false, language: String = "", engine: Engine = .whisper) {
             self.local = local
             self.language = language
+            self.engine = engine
         }
 
         public static let localSTT = "whisper-local"
         public static let localURL = "http://127.0.0.1:8178/v1"
+        public static let omlxSTT = "omlx:parakeet-tdt-0.6b-v3"
+        public static let omlxURL = "http://127.0.0.1:8010/v1"
 
         /// Shown in Settings > Voice; English names, codes as Whisper takes them.
         public static let languages: [(code: String, name: String)] = [
@@ -229,7 +243,7 @@ public enum BrainLaunch {
         /// can never inject another flag.
         public var serveArguments: [String] {
             var out: [String] = []
-            if local { out += ["--stt", Self.localSTT] }
+            if local { out += ["--stt", engine == .omlx ? Self.omlxSTT : Self.localSTT] }
             if Self.languages.contains(where: { $0.code == language && !$0.code.isEmpty }) {
                 out += ["--stt-language", language]
             }

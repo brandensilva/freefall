@@ -482,12 +482,25 @@ LOCAL_STT_START = (
 
 def voice_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     """(status line, fix or None) for speech-to-text. Sends no audio."""
-    from .audio.stt import LOCAL_VENDOR, language_name, probe_local
+    from .audio.stt import LOCAL_VENDOR, language_name, probe_local, voice_stays_local
 
     vendor, _ = split_spec(cfg.stt)
     lang = f", language {language_name(cfg.stt_language)}" if cfg.stt_language else ", language auto"
     if vendor == "fake":
         return f"{cfg.stt} (scripted, no audio is sent anywhere){lang}", None
+    if vendor != LOCAL_VENDOR and voice_stays_local(cfg):
+        from .audio.stt import OMLX_VENDOR
+
+        key = _key_vendor(cfg.stt)
+        missing = key is not None and cfg.api_key(key) is None
+        line = f"{cfg.stt}, audio stays on this Mac (oMLX at {cfg.base_url_unchecked(OMLX_VENDOR)}){lang}"
+        if not missing:
+            return line, None
+        fix = (
+            f"Voice uses {cfg.stt}, which needs {KEY_ENV_FOR.get(key, 'a ' + key + ' key')}. Set it, or paste the "
+            "oMLX API key in Freefall > Settings > Models."
+        )
+        return line + " (key missing)", fix
     if vendor != LOCAL_VENDOR:
         where = "sent to " + (cfg.base_url(vendor) or vendor)
         key = _key_vendor(cfg.stt)

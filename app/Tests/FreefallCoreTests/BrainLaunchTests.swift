@@ -24,6 +24,13 @@ import Testing
             == ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"])
         #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-live:x") == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
         #expect(!BrainLaunch.brainKeyAccounts(provider: "OpenAI", liveProvider: "openai:x").contains("OPENROUTER_API_KEY"))
+        // Local voice through oMLX needs its key handed to the brain too.
+        #expect(BrainLaunch.brainKeyAccounts(provider: "OpenAI", liveProvider: "openai:x", voiceEngine: .omlx)
+            == ["OPENAI_API_KEY", "OMLX_API_KEY"])
+        #expect(BrainLaunch.brainKeyAccounts(provider: "oMLX", liveProvider: "", voiceEngine: .omlx)
+            == ["OMLX_API_KEY", "OPENAI_API_KEY"])
+        #expect(BrainLaunch.brainKeyAccounts(provider: "Demo", liveProvider: "gemini-live:x", voiceEngine: .whisper)
+            == ["GEMINI_API_KEY", "OPENAI_API_KEY"])
     }
 
     @Test func childEnvironmentCarriesKeysAndOnlyTheirNames() {
@@ -136,6 +143,10 @@ import Testing
     @Test func voiceSettingsBecomeServeArguments() throws {
         #expect(BrainLaunch.Voice().serveArguments == [])
         #expect(BrainLaunch.Voice(local: true).serveArguments == ["--stt", "whisper-local"])
+        #expect(BrainLaunch.Voice(local: true, engine: .omlx).serveArguments == ["--stt", "omlx:parakeet-tdt-0.6b-v3"])
+        #expect(BrainLaunch.Voice(local: true, language: "en", engine: .omlx).serveArguments
+            == ["--stt", "omlx:parakeet-tdt-0.6b-v3", "--stt-language", "en"])
+        #expect(BrainLaunch.Voice(local: false, engine: .omlx).serveArguments == [])  // local voice off: no --stt
         #expect(BrainLaunch.Voice(local: true, language: "es").serveArguments
             == ["--stt", "whisper-local", "--stt-language", "es"])
         #expect(BrainLaunch.Voice(language: "ja").serveArguments == ["--stt-language", "ja"])

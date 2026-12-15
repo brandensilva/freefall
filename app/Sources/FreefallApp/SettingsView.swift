@@ -351,9 +351,22 @@ struct SettingsView: View {
                 Toggle(isOn: Binding(get: { state.voiceLocal }, set: { on in state.setVoiceLocal(on) })) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Voice stays on this Mac")
-                        Text("Your speech is turned into text by a Whisper server on this Mac (\(BrainLaunch.Voice.localURL)), never sent to a cloud service. The text of your request still goes to the model you picked. Live mode stays off while this is on, because it streams your voice to its model. Set up the server once: the README section Voice that stays on your Mac.")
+                        Text("Your speech is turned into text by a speech-to-text server on this Mac, never sent to a cloud service. The text of your request still goes to the model you picked. Live mode stays off while this is on, because it streams your voice to its model.")
                             .font(T.callout).foregroundStyle(P.ink2)
                     }
+                }
+                if state.voiceLocal {
+                    Picker("Transcription engine", selection: Binding(get: { state.transcribeEngine }, set: { engine in
+                        state.transcribeEngine = engine
+                        state.brainSettingsChanged()
+                    })) {
+                        Text("Whisper server (\(BrainLaunch.Voice.localURL))").tag(BrainLaunch.Voice.Engine.whisper.rawValue)
+                        Text("oMLX, Parakeet v3 (\(BrainLaunch.Voice.omlxURL))").tag(BrainLaunch.Voice.Engine.omlx.rawValue)
+                    }
+                    Text(state.transcribeEngineValue == .omlx
+                        ? "oMLX on this Mac transcribes your speech with \(BrainLaunch.Voice.omlxSTT.replacingOccurrences(of: "omlx:", with: "")); its API key is the oMLX key in Settings > Models. Set up the oMLX speech model once in oMLX."
+                        : "Set up the Whisper server once: the README section Voice that stays on your Mac.")
+                        .font(T.callout).foregroundStyle(P.ink2)
                 }
                 Picker("Language", selection: Binding(get: { state.voiceLanguage }, set: { code in
                     state.voiceLanguage = code
