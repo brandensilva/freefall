@@ -385,7 +385,7 @@ struct SettingsView: View {
                             set: { v in if i < state.transcriptFixes.count { state.transcriptFixes[i].from = v } }
                         )).textFieldStyle(.roundedBorder)
                         Text("→").foregroundStyle(P.ink2)
-                        TextField("Replace with (empty removes)", text: Binding(
+                        TextField("Replace with", text: Binding(
                             get: { i < state.transcriptFixes.count ? state.transcriptFixes[i].to : "" },
                             set: { v in if i < state.transcriptFixes.count { state.transcriptFixes[i].to = v } }
                         )).textFieldStyle(.roundedBorder)
