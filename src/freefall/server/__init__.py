@@ -21,7 +21,15 @@ from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed, InvalidMessage, InvalidUpgrade
 
 from .dispatch import DryRunOnly
-from .session import Session
+from .session import Session, log
+
+
+def _event_kind(msg):
+    try:
+        event = json.loads(msg)
+    except (TypeError, ValueError):
+        return "?"
+    return event.get("type", "?") if isinstance(event, dict) else "?"
 
 
 def socket_path(port):
@@ -77,11 +85,13 @@ class Hub:
                     SyntaxError,
                     struct.error,
                     OSError,
-                ):
+                ) as exc:
+                    reason = str(exc) if isinstance(exc, ValueError) and str(exc) else type(exc).__name__
+                    log(f"bad event {_event_kind(msg)}: {type(exc).__name__}: {reason}"[:300])
                     await s.emit(
                         "error",
                         code="bad_event",
-                        message="Invalid event or busy session",
+                        message=f"Invalid event or busy session: {reason}"[:200],
                     )
         except (ValueError, TypeError, KeyError, IndexError, RecursionError, TimeoutError):
             await ws.close(1008, "invalid session.create or missing consent")

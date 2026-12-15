@@ -462,6 +462,17 @@ def test_confirmation_approval_and_task_events(monkeypatch):
     asyncio.run(run())
 
 
+def test_bad_event_says_why_on_the_client_and_in_the_log(capsys):
+    async def run():
+        async with client() as (ws, s):
+            await ws.send('{"type":"client.state","data":{"held":null}}')
+            err = await until(ws, "error", code="bad_event")
+            assert err["message"] == "Invalid event or busy session: invalid held keys"
+
+    asyncio.run(run())
+    assert "client.state" in capsys.readouterr().err
+
+
 def test_malformed_media_does_not_end_session():
     async def run():
         async with client() as (ws, s):
