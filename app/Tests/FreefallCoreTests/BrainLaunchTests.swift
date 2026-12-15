@@ -144,6 +144,10 @@ import Testing
         #expect(BrainLaunch.Voice().serveArguments == [])
         #expect(BrainLaunch.Voice(local: true).serveArguments == ["--stt", "whisper-local"])
         #expect(BrainLaunch.Voice(local: true, engine: .omlx).serveArguments == ["--stt", "omlx:parakeet-tdt-0.6b-v3"])
+        #expect(BrainLaunch.Voice(local: true, engine: .omlx, omlxModel: "mlx-community--parakeet-tdt-0.6b-v3")
+            .serveArguments == ["--stt", "omlx:mlx-community--parakeet-tdt-0.6b-v3"])
+        #expect(BrainLaunch.Voice(local: true, engine: .omlx, omlxModel: "  ").serveArguments
+            == ["--stt", "omlx:parakeet-tdt-0.6b-v3"])  // blank: the default model
         #expect(BrainLaunch.Voice(local: true, language: "en", engine: .omlx).serveArguments
             == ["--stt", "omlx:parakeet-tdt-0.6b-v3", "--stt-language", "en"])
         #expect(BrainLaunch.Voice(local: false, engine: .omlx).serveArguments == [])  // local voice off: no --stt

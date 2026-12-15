@@ -57,6 +57,7 @@ extension AppState {
             provider = name
             model = BrainLaunch.provider(named: name).defaultModel
         }
+        if account == "OMLX_API_KEY" { refreshOmlxModels() }
         brainSettingsChanged()
     }
 

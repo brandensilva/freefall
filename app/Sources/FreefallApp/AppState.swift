@@ -216,6 +216,28 @@ final class AppState: ObservableObject {
     var transcribeEngineValue: BrainLaunch.Voice.Engine {
         BrainLaunch.Voice.Engine(rawValue: transcribeEngine) ?? .whisper
     }
+    /// The oMLX speech model when the transcription engine is oMLX.
+    @Published var transcribeModel: String { didSet { defaults.set(transcribeModel, forKey: "transcribeModel") } }
+    /// Models the oMLX server lists (Settings pickers); refreshed on demand.
+    @Published var omlxModels: [OmlxModel] = []
+
+    var omlxSpeechModels: [String] { OmlxCatalog.speechModels(omlxModels) }
+    var omlxPlannerModels: [String] { OmlxCatalog.plannerModels(omlxModels) }
+
+    /// Ask the oMLX server on this Mac what it serves (`GET /v1/models`) so Settings
+    /// can offer pickers. Loopback only; the key goes only to 127.0.0.1.
+    func refreshOmlxModels() {
+        guard let url = URL(string: BrainLaunch.Voice.omlxURL + "/models") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 3
+        if let key = KeychainStore.read(account: "OMLX_API_KEY"), !key.isEmpty {
+            req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let data, let models = OmlxCatalog.parse(data) else { return }
+            DispatchQueue.main.async { self?.omlxModels = models }
+        }.resume()
+    }
     /// Word fixes for speech transcripts (Settings > Voice > Word fixes): "passio" -> "Paseo";
     /// an empty replacement drops the word. Saved as JSON and passed to the brain as arguments.
     @Published var transcriptFixes: [TranscriptFix] {
@@ -387,6 +409,7 @@ final class AppState: ObservableObject {
         voiceLocal = d.bool(forKey: "voiceLocal")
         voiceLanguage = d.string(forKey: "voiceLanguage") ?? ""
         transcribeEngine = d.string(forKey: "transcribeEngine") ?? BrainLaunch.Voice.Engine.whisper.rawValue
+        transcribeModel = d.string(forKey: "transcribeModel") ?? BrainLaunch.Voice.defaultOmlxModel
         transcriptFixes = BrainLaunch.decodeTranscriptFixes(d.data(forKey: "transcriptFixes"))
         // Answers are written on screen; speaking them is opt-in (off until turned on).
         voiceOn = d.object(forKey: "voiceOn") as? Bool ?? false
@@ -424,7 +447,8 @@ final class AppState: ObservableObject {
 
     /// Voice flags for the brain we start (a brain someone else runs keeps its own).
     var brainArguments: [String] {
-        BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, engine: transcribeEngineValue).serveArguments
+        BrainLaunch.Voice(local: voiceLocal, language: voiceLanguage, engine: transcribeEngineValue,
+                          omlxModel: transcribeModel).serveArguments
             + BrainLaunch.transcriptFixArguments(transcriptFixes)
     }
 

@@ -221,16 +221,27 @@ public enum BrainLaunch {
         public var local: Bool
         public var language: String
         public var engine: Engine
-        public init(local: Bool = false, language: String = "", engine: Engine = .whisper) {
+        /// The oMLX speech model (Settings > Voice), e.g. "parakeet-tdt-0.6b-v3".
+        public var omlxModel: String
+        public init(local: Bool = false, language: String = "", engine: Engine = .whisper,
+                    omlxModel: String = defaultOmlxModel) {
             self.local = local
             self.language = language
             self.engine = engine
+            self.omlxModel = omlxModel
         }
 
         public static let localSTT = "whisper-local"
         public static let localURL = "http://127.0.0.1:8178/v1"
-        public static let omlxSTT = "omlx:parakeet-tdt-0.6b-v3"
+        public static let defaultOmlxModel = "parakeet-tdt-0.6b-v3"
+        public static let omlxSTT = "omlx:" + defaultOmlxModel
         public static let omlxURL = "http://127.0.0.1:8010/v1"
+
+        /// The `--stt` spec for an oMLX speech model; a blank name is the default model.
+        public static func omlxSTT(for model: String) -> String {
+            let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "omlx:" + (name.isEmpty ? defaultOmlxModel : String(name.prefix(120)))
+        }
 
         /// Shown in Settings > Voice; English names, codes as Whisper takes them.
         public static let languages: [(code: String, name: String)] = [
@@ -243,7 +254,7 @@ public enum BrainLaunch {
         /// can never inject another flag.
         public var serveArguments: [String] {
             var out: [String] = []
-            if local { out += ["--stt", engine == .omlx ? Self.omlxSTT : Self.localSTT] }
+            if local { out += ["--stt", engine == .omlx ? Self.omlxSTT(for: omlxModel) : Self.localSTT] }
             if Self.languages.contains(where: { $0.code == language && !$0.code.isEmpty }) {
                 out += ["--stt-language", language]
             }

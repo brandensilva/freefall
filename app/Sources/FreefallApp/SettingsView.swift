@@ -59,6 +59,7 @@ struct SettingsView: View {
         }
         .tint(P.canopy)
         .frame(width: 700, height: 520)
+        .onAppear { state.refreshOmlxModels() }
     }
 
     var general: some View {
@@ -169,12 +170,22 @@ struct SettingsView: View {
                     Picker("", selection: Binding(get: { state.provider }, set: { name in
                         state.provider = name
                         state.model = BrainLaunch.provider(named: name).defaultModel
+                        if BrainLaunch.provider(named: name).vendor == "omlx" { state.refreshOmlxModels() }
                         state.brainSettingsChanged()
                     })) {
                         ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
                     }.labelsHidden().frame(width: 110)
-                    TextField("", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
-                        .onSubmit { state.brainSettingsChanged() }
+                    if BrainLaunch.provider(named: state.provider).vendor == "omlx" {
+                        Picker("", selection: Binding(get: { state.model }, set: { name in
+                            state.model = name
+                            state.brainSettingsChanged()
+                        })) {
+                            ForEach(modelChoices, id: \.self) { Text($0).font(T.mono).tag($0) }
+                        }.labelsHidden().frame(width: 210)
+                    } else {
+                        TextField("", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
+                            .onSubmit { state.brainSettingsChanged() }
+                    }
                 }
             }
             ChatGPTPlanRow(state: state)
@@ -332,6 +343,16 @@ struct SettingsView: View {
 
     @State var microphoneList: [AudioInputDevice] = []
 
+    /// oMLX planner models (vlm) plus the current name, so the picker never loses the selection.
+    var modelChoices: [String] {
+        Array(Set(state.omlxPlannerModels + [state.model])).filter { !$0.isEmpty }.sorted()
+    }
+
+    /// oMLX speech models (audio_stt) plus the current name.
+    var speechChoices: [String] {
+        Array(Set(state.omlxSpeechModels + [state.transcribeModel])).filter { !$0.isEmpty }.sorted()
+    }
+
     var voice: some View {
         Form {
             Section(header: FormHeader("Voice")) {
@@ -358,13 +379,23 @@ struct SettingsView: View {
                 if state.voiceLocal {
                     Picker("Transcription engine", selection: Binding(get: { state.transcribeEngine }, set: { engine in
                         state.transcribeEngine = engine
+                        if engine == BrainLaunch.Voice.Engine.omlx.rawValue { state.refreshOmlxModels() }
                         state.brainSettingsChanged()
                     })) {
                         Text("Whisper server (\(BrainLaunch.Voice.localURL))").tag(BrainLaunch.Voice.Engine.whisper.rawValue)
-                        Text("oMLX, Parakeet v3 (\(BrainLaunch.Voice.omlxURL))").tag(BrainLaunch.Voice.Engine.omlx.rawValue)
+                        Text("oMLX speech model (\(BrainLaunch.Voice.omlxURL))").tag(BrainLaunch.Voice.Engine.omlx.rawValue)
+                    }
+                    if state.transcribeEngineValue == .omlx {
+                        Picker("Speech model", selection: Binding(get: { state.transcribeModel }, set: { name in
+                            state.transcribeModel = name
+                            state.brainSettingsChanged()
+                        })) {
+                            ForEach(speechChoices, id: \.self) { Text($0).font(T.mono).tag($0) }
+                        }
+                        Button("Refresh oMLX models") { state.refreshOmlxModels() }.buttonStyle(LinkButton())
                     }
                     Text(state.transcribeEngineValue == .omlx
-                        ? "oMLX on this Mac transcribes your speech with \(BrainLaunch.Voice.omlxSTT.replacingOccurrences(of: "omlx:", with: "")); its API key is the oMLX key in Settings > Models. Set up the oMLX speech model once in oMLX."
+                        ? "oMLX on this Mac transcribes your speech; its API key is the oMLX key in Settings > Models. The list shows the speech models oMLX is serving (audio_stt); refresh it if the server started later."
                         : "Set up the Whisper server once: the README section Voice that stays on your Mac.")
                         .font(T.callout).foregroundStyle(P.ink2)
                 }
